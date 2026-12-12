@@ -118,6 +118,9 @@ GlobalShop 是 **服务端权威** 的。数据由服务端存储，所有决定
 | `/globalshop server reload` | OP（等级 2） | 重新应用时间设置并持久化。 |
 | `/globalshop server resetDaily <玩家>` | OP（等级 2） | 重置指定玩家今日回收计数（调试用）。 |
 | `/globalshop server logs [条数]` | OP（等级 2） | 最近的服务器商店交易记录。 |
+| `/sethome [名字]` | 所有人 | 把你站的地方设成一个家。每人六个；用已有的名字会挪动那个家，而不是新增。|
+| `/home` | 所有人 | 列出你的家，每一行都可以点。|
+| `/home <名字>` | 所有人 | 传送到一个家。五秒倒计时，在服务端计数，移动超过半个方块即取消。|
 
 **谁能造钱。** 只有管理员：`/money give`、`/money take`、`/money set`、`/money <玩家>`
 全都是**等级 2**，而且在**两条路径**上都是（`/money …` 与 `/globalshop money …`）。

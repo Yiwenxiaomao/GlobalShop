@@ -127,6 +127,9 @@ show something readable; they are never used as an identity.
 | `/globalshop server reload` | OP (level 2) | Re-apply the time settings; persist. |
 | `/globalshop server resetDaily <player>` | OP (level 2) | Clear one player's sell-back tally (debugging). |
 | `/globalshop server logs [count]` | OP (level 2) | Recent server shop trades. |
+| `/sethome [name]` | everyone | Mark where you stand as a home. Six per player; a name you already use moves that home instead of adding one. |
+| `/home` | everyone | List your homes. Every line is clickable. |
+| `/home <name>` | everyone | Travel to a home. Five seconds of countdown, counted on the server, cancelled by moving more than half a block. |
 
 **Who can mint money.** Only an operator: `/money give`, `/money take`, `/money set` and
 `/money <player>` are all level 2, on **both** of their paths (`/money …` and
