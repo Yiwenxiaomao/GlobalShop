@@ -59,7 +59,7 @@
 ## 2. Installation
 
 1. **Both the server and the client need it.** This is a dual-side mod; mismatched protocol versions will **refuse the connection outright**, rather than mis-parse packets
-2. Put `globalshop-1.1.0.jar` into the `mods/` folder
+2. Put `globalshop-1.2.0.jar` into the `mods/` folder
 3. Start the server once and it will generate `globalshop-common.toml` in `config/`
 
 **Dependencies**: only Forge 47.x and Java 17. No Vault, no other economy mod.
@@ -844,6 +844,70 @@ it was described in. That is why one is stored in milliseconds and the other in 
 
 ---
 
+## Homes
+
+**Set one**: stand where you want it and type **`/sethome [name]`** — with no name it picks **`1`**, **`2`**, **`3`**
+and so on — so the second home you set is `/home 2`.
+**Travel**: **`/home [name]`** — with no name it lists your homes, and **every line is clickable**.
+
+**The window does the same thing**: turn the market window's left column to **page two** and press the
+**first button**, "Your homes". Choosing one asks you to confirm, counts **five seconds** down, and
+then moves you.
+
+| Rule | |
+|---|---|
+| Limit | `homeMaxCount`, six |
+| Countdown | `homeTeleportSeconds`, five seconds |
+| **Moving cancels it** | More than **half a block** during the countdown, and the travel is called off |
+| Same name twice | Setting a name that exists **moves that home** rather than making a second |
+| Names | Letters, digits, underscore and dash, up to sixteen characters |
+| Other worlds | Supported, but a world that is **not loaded** is refused **before** the countdown rather than after it |
+| Cost | None |
+| Announcements | The start, **every second**, and the arrival each say so in **chat**, in aqua, with a sound |
+
+**Why moving cancels**: without it, a player being chased could simply leave — which is not going home,
+it is escaping.
+
+---
+
+## Buy orders
+
+**Posting**: choose the **"Sell"** tab in the market window, put **the item you want** into the listing
+slot (it is **not taken**), press the **`>`** pager to the **second page**, fill in **Reward** and
+**Amount**, and press **Post order**.
+
+> The reward leaves your wallet **the moment you press it** — that is what frozen means here. Not a
+> promise and not a note: it is really no longer in your balance.
+
+**Taking one**: in the market window, press **`>`** above the grid and it turns from listings to
+buy orders. Click one and the **panel on the right** shows its item, amount, reward, **who posted it**
+and **who took it**, along with whatever you can do about it — take it, deliver, give up, cancel.
+Press **`<`** to turn back. Those two arrows sit just left of the listing pager.
+
+**Three more things on the order page**, none of which needed a button of its own:
+
+| | |
+|---|---|
+| **Paging** | Past thirty-six orders it pages, with the **same arrows**, and the page number follows |
+| **Sorting** | **The same item is grouped together**, and within a group the biggest reward comes first |
+| **Searching** | The market's own **search box** filters it by **item name**. Both the shown name and the registry id match, so either language finds the same board |
+| **Where your own orders are** | Press **`>`** on the **Mine** tab, or on the **sell tab's second page** — both show **only your own** orders. Everybody's are on the market page behind `>` |
+
+| Rule | |
+|---|---|
+| Frozen | Charged on posting, refunded on cancelling |
+| Taking | Anyone but the poster, and only one taker |
+| Once taken | The button greys out and names the taker; every row names the poster |
+| Delivering | The whole amount at once — short of it and nothing at all is taken, and nothing is paid |
+| Paying | On delivery the frozen reward goes to the taker automatically |
+| Giving up | The taker may hand it back |
+| **Logging out** | **Everything a leaver was holding goes back to the board**, without anybody asking |
+| Cancelling | Only an untaken order; a taken one is a promise the taker is working against |
+| Limit | Eight open orders per player |
+| **Time limit** | **One day** (`orderExpiryHours`). Untaken, it comes down on its own and the **frozen reward goes back to the poster**, offline included. A taken order is left alone |
+
+---
+
 # Part 3 · Reference
 
 ## 17. Complete Command List
@@ -943,6 +1007,9 @@ it was described in. That is why one is stored in milliseconds and the other in 
 | `bankDepositInterestBasisPoints` | `50` | Deposit interest per real day (basis points, 50 = 0.5%) |
 | `bankLoanInterestBasisPoints` | `200` | Loan interest per game day (basis points, 200 = 2%) |
 | `bankLoanLimit` | `500000` | The most a player may owe at once |
+| `homeMaxCount` | `6` | How many homes a player may have |
+| `homeTeleportSeconds` | `5` | Countdown before a home teleport (0 = immediate; moving more than half a block cancels it) |
+| `orderExpiryHours` | `24` | Hours before an untaken order is taken down and its frozen reward returned (0 = never) |
 | `teleportRequestSeconds` | `60` | How long a teleport request stays open |
 
 ### Mailbox
@@ -1057,4 +1124,4 @@ No. But while auto-renew is on you can turn it off at any time; it then simply l
 
 ---
 
-*This guide corresponds to GlobalShop 1.1.0 (Forge 1.20.1-47.x).*
+*This guide corresponds to GlobalShop 1.2.0 (Forge 1.20.1-47.x).*

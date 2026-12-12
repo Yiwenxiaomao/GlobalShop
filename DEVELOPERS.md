@@ -22,9 +22,9 @@ com.example.globalshop
 │   ├── servershop/         the server's own shop, its clock and its tabs
 │   ├── vip/                the VIP window and its packets
 │   └── menu/  registry/  command/  event/  network/  client/
-├── feature/                one package per 1.1.0 feature, each owning everything it needs
+├── feature/                one package per 1.2.0 feature, each owning everything it needs
 │   ├── auction/            service · data · result · listing · viewers · events · net/ · client/
-│   ├── bank/  checkin/  pvp/  teleport/  title/   the same shape
+│   ├── bank/  checkin/  home/  order/  pvp/  teleport/  title/   the same shape
 │   └── ranking/  tradelog/                        and these two
 ├── internal/               implementation that is not part of the promise
 │   └── economy/            the bundled economy, its saved data and its packet
@@ -156,11 +156,15 @@ python tools/check_i18n.py             # nothing hardcoded, both languages compl
 python tools/check_docs_against_code.py # every config key and command is documented
 python tools/check_guide_parity.py      # GUIDE.md and GUIDE.zh_cn.md still match
 python tools/make_gui_preview.py        # no overlaps, nothing outside its window
+python tools/check_unused_lang.py       # every language key can actually be shown
+python tools/check_package_docs.py      # every package says what it is, in both languages
+python tools/check_doc_paths.py         # every path a document names still exists
+python tools/check_jar.py               # the jar holds exactly what the compiler produced
 ..\_toolchain\gsbuild.cmd runServer --console=plain --no-daemon --offline   # the self-test suite
 ..\_toolchain\gsbuild.cmd build --console=plain --no-daemon --offline
 ```
 
-The suite is the contract: **645 checks, and it must stay at zero failures.** It runs against a real
+The suite is the contract: **753 checks, and it must stay at zero failures.** It runs against a real
 server, so it catches things a unit test cannot — escrow that destroys an item, a duel that leaves
 somebody in debt, a balance that does not refresh. If you add a feature, add its checks; if a check
 fails, the check is usually right and the code is usually wrong. That has been true every time so

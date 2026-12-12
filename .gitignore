@@ -50,3 +50,12 @@ out/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# ---------------------------------------------------------------------------
+# The build toolchain
+#
+# _toolchain holds the JDK and the Gradle distribution this project builds with --
+# about 700MB of things nobody needs in a repository, and nothing that is part of
+# the mod. It was not ignored, so a git add . would have committed all of it.
+# ---------------------------------------------------------------------------
+_toolchain/

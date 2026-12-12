@@ -22,9 +22,9 @@ com.example.globalshop
 │   ├── servershop/         服务器自营商城、它的时钟和标签页
 │   ├── vip/                VIP 界面与它的网络包
 │   └── menu/  registry/  command/  event/  network/  client/
-├── feature/                1.1.0 每个功能一个包，各自拥有它需要的全部文件
+├── feature/                1.2.0 每个功能一个包，各自拥有它需要的全部文件
 │   ├── auction/            服务 · 存档 · 结果 · 上架 · 观众 · 事件 · net/ · client/
-│   ├── bank/  checkin/  pvp/  teleport/  title/   同样的形状
+│   ├── bank/  checkin/  home/  order/  pvp/  teleport/  title/   同样的形状
 │   └── ranking/  tradelog/                        还有这两个
 ├── internal/               不属于承诺范围的实现
 │   └── economy/            内置经济、它的存档和它的网络包
@@ -151,11 +151,15 @@ python tools/check_i18n.py             # 没有硬编码，两种语言都完整
 python tools/check_docs_against_code.py # 每个配置键和命令都有文档
 python tools/check_guide_parity.py      # GUIDE.md 与 GUIDE.zh_cn.md 仍然对应
 python tools/make_gui_preview.py        # 没有重叠，没有越界
+python tools/check_unused_lang.py       # 每个语言键都真的能显示出来
+python tools/check_package_docs.py      # 每个包都在两种语言里说明了自己是什么
+python tools/check_doc_paths.py         # 文档里点名的每个路径都还在
+python tools/check_jar.py               # jar 里的类正好是编译器产出的那些
 ..\_toolchain\gsbuild.cmd runServer --console=plain --no-daemon --offline   # 自测套件
 ..\_toolchain\gsbuild.cmd build --console=plain --no-daemon --offline
 ```
 
-**自测套件就是契约：645 项检查，必须保持零失败。** 它跑在一个真实的服务器上，所以能抓到
+**自测套件就是契约：753 项检查，必须保持零失败。** 它跑在一个真实的服务器上，所以能抓到
 单元测试抓不到的东西 —— 吞掉物品的托管、让玩家负债的决斗、不刷新的余额。加功能就加检查；
 **检查失败时，通常检查是对的、代码是错的**。到目前为止每一次都是这样，包括那些不方便的时候。
 

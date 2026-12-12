@@ -18,7 +18,7 @@ import net.minecraftforge.fml.ModList;
  * <p>Every method here is safe to call from mod setup. The economy is created on first request for a
  * given server, and the place registry exists before any server does.
  *
- * @since 1.1.0
+ * @since 1.2.0
  */
 public final class GlobalShopApi {
 

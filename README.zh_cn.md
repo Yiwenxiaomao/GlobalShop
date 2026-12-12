@@ -35,7 +35,7 @@
 gradlew.bat build
 ```
 
-产物位于 `build/libs/globalshop-1.1.0.jar`。
+产物位于 `build/libs/globalshop-1.2.0.jar`。
 
 > **如果 `gradlew` 下载不了 Gradle**：wrapper 默认指向镜像源，因为
 > `services.gradle.org` 会跳转到 GitHub，而部分网络环境访问不到。
@@ -49,7 +49,7 @@ gradlew.bat build
 
 ## 3. 安装
 
-把 `globalshop-1.1.0.jar` 放进 `mods/` 文件夹。
+把 `globalshop-1.2.0.jar` 放进 `mods/` 文件夹。
 
 ### 客户端与服务端 —— 这一点很重要
 
@@ -369,7 +369,7 @@ $env:JAVA_TOOL_OPTIONS = "-Dglobalshop.selftest=true"; ./gradlew.bat runServer
 
 结果会以一系列 `[selftest] PASS/FAIL` 行的形式出现在服务端日志里，最后一行是
 `RESULT n passed, m failed, k skipped`。一次干净运行的结果是
-`RESULT 544 passed, 0 failed, 0 skipped`。该测试是**可重复**的：它会删除自己创建的商品、
+`RESULT 753 passed, 0 failed, 0 skipped`。该测试是**可重复**的：它会删除自己创建的商品、
 清空它用过的信箱、并恢复它动过的余额，所以对同一个世界连着跑两次结果一致。
 它确实会留下两个保留账户（`GS_Alice`、`GS_Bob`），余额为 0。
 
@@ -526,6 +526,11 @@ tools/make_mod_icon.py       绘制 256x256 的模组图标（mods.toml 的 logo
 tools/make_gui_preview.py    把窗口渲染成图片，用于审阅布局
 tools/check_guide_parity.py  检查中英两份指南说的还是不是同一件事
 tools/check_docs_against_code.py  检查指南里的指令与配置默认值和代码是否一致
+tools/check_i18n.py          检查两种语言的键一致，且没有硬编码
+tools/check_unused_lang.py   检查每个语言键都真的能显示出来
+tools/check_package_docs.py  检查每个包都在两种语言里说明了自己是什么
+tools/check_doc_paths.py     检查文档里点名的每个路径都还在
+tools/check_jar.py           检查 jar 里的类正好是编译器产出的那些
 ```
 
 ### 让指南保持真实
@@ -551,7 +556,7 @@ tools/check_docs_against_code.py  检查指南里的指令与配置默认值和�
 * 每个标签页画的是它的**最坏情况**而不是轻松情况——市场页画的是"查看者自己的、附魔过的、有磨损的"
   工具，因为当初画一个普通物品，正是耐久数值与"你的商品"徽标叠在一起却没被发现的原因。
 
-## 1.1.0 新增
+## 1.2.0 新增
 
 ### 拍卖行
 
@@ -569,7 +574,7 @@ tools/check_docs_against_code.py  检查指南里的指令与配置默认值和�
 
 ### 称号、签到、传送、PVP 与银行
 
-1.1.0 的其余内容，集中在这里：
+1.2.0 的其余内容，集中在这里：
 
 | 功能 | 入口 | 一句话 |
 |---|---|---|

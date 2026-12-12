@@ -2049,6 +2049,19 @@ public final class SelfTest {
         // ---- the public API ----
         // What an addon compiles against. Checked as a contract: bounds, ownership, and that the
         // economy handed out is the same instance the mod's own features use.
+        // Before the api checks empty the registry: the mod's own place is claimed during mod
+        // setup, and this is the only thing that proves the button a player is meant to press
+        // exists at all.
+        check("the homes claim page two's first place",
+                com.example.globalshop.api.feature.FeaturePlaces.isTaken(
+                        com.example.globalshop.feature.home.HomePlace.INDEX));
+        check("and it is the mod's own homes that claimed it, not something else",
+                com.example.globalshop.api.feature.FeaturePlaces
+                        .at(com.example.globalshop.feature.home.HomePlace.INDEX)
+                        .map(place -> place.icon().getItem()
+                                == net.minecraft.world.item.Items.RED_BED)
+                        .orElse(false));
+
         com.example.globalshop.api.feature.FeaturePlaces.clear();
         check("the API declares a supported version",
                 com.example.globalshop.api.GlobalShopApi.API_VERSION >= 1);
@@ -2101,6 +2114,263 @@ public final class SelfTest {
         com.example.globalshop.api.feature.FeaturePlaces.clear();
         check("and the registry can be emptied again",
                 com.example.globalshop.api.feature.FeaturePlaces.claimed() == 0);
+
+        // ---- buy orders ----
+        // The reward is frozen when the order is posted and paid when it is delivered, so the checks
+        // are about amounts: "a balance changed" would pass if it changed by the wrong number.
+        com.example.globalshop.feature.order.OrderService orders =
+                com.example.globalshop.feature.order.OrderServices.get(server);
+        com.example.globalshop.feature.order.OrderSavedData orderData =
+                com.example.globalshop.feature.order.OrderSavedData.get(server);
+        // A third player: "nobody else may take it" needs a nobody else who exists.
+        ServerPlayer third = fake("OrderThird");
+        orders.clear();
+        long posterStart = economy.getBalance(rich.getUUID());
+        long takerStart = economy.getBalance(poor.getUUID());
+        economy.addBalance(rich.getUUID(), 50_000L);
+        rich.getInventory().clearContent();
+
+        ItemStack wanted = new ItemStack(net.minecraft.world.item.Items.DIAMOND, 1);
+        check("posting an order works",
+                orders.post(rich, wanted, 64, 10_000L)
+                        == com.example.globalshop.feature.order.OrderResult.SUCCESS);
+        check("and it froze exactly the reward",
+                economy.getBalance(rich.getUUID()) == posterStart + 40_000L);
+        check("and it is on the board",
+                orders.orders().size() == 1 && orders.orders().get(0).count() == 64);
+        java.util.UUID orderId = orders.orders().get(0).id();
+        check("and the poster cannot take their own order",
+                orders.accept(rich, orderId)
+                        == com.example.globalshop.feature.order.OrderResult.OWN_ORDER);
+
+        check("somebody else can take it",
+                orders.accept(poor, orderId)
+                        == com.example.globalshop.feature.order.OrderResult.SUCCESS);
+        check("and it is no longer open", !orders.orders().get(0).isOpen());
+        check("and the taker is recorded",
+                poor.getUUID().equals(orders.orders().get(0).acceptedBy()));
+        check("and nobody else can take it now",
+                orders.accept(third, orderId)
+                        == com.example.globalshop.feature.order.OrderResult.ALREADY_TAKEN);
+
+        // Delivering with nothing in the inventory must take nothing and pay nothing.
+        check("delivering without the goods is refused",
+                orders.deliver(poor, orderId,
+                        com.example.globalshop.feature.order.OrderService.poolsFor(poor))
+                        == com.example.globalshop.feature.order.OrderResult.NOT_ENOUGH_ITEMS);
+        check("and the order is still there", orders.orders().size() == 1);
+        check("and no money moved", economy.getBalance(poor.getUUID()) == takerStart);
+
+        // Now with the goods: they go, and the frozen reward comes.
+        poor.getInventory().add(new ItemStack(net.minecraft.world.item.Items.DIAMOND, 64));
+        check("delivering with the goods works",
+                orders.deliver(poor, orderId,
+                        com.example.globalshop.feature.order.OrderService.poolsFor(poor))
+                        == com.example.globalshop.feature.order.OrderResult.SUCCESS);
+        check("and the taker was paid exactly the reward",
+                economy.getBalance(poor.getUUID()) == takerStart + 10_000L);
+        check("and the goods left the inventory",
+                poor.getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) == 0);
+        check("and the order is gone", orders.orders().isEmpty());
+
+        // Cancelling refunds. The order is posted, taken, and given up first, because a taken order
+        // may not be cancelled — that is the promise the taker is working against.
+        orders.post(rich, wanted, 8, 5_000L);
+        check("a second order was posted", orders.orders().size() == 1);
+        java.util.UUID secondId = orders.orders().get(0).id();
+        check("and it froze its reward too",
+                economy.getBalance(rich.getUUID()) == posterStart + 35_000L);
+        long beforeCancel = economy.getBalance(rich.getUUID());
+        check("cancelling it works",
+                orders.cancel(rich, secondId)
+                        == com.example.globalshop.feature.order.OrderResult.SUCCESS);
+        check("and the frozen reward came back",
+                economy.getBalance(rich.getUUID()) == beforeCancel + 5_000L);
+        check("and the board is empty again", orders.orders().isEmpty());
+
+        // Taken, then given up, then cancellable — and the taker keeps nothing.
+        orders.post(rich, wanted, 8, 5_000L);
+        java.util.UUID thirdId = orders.orders().get(0).id();
+        orders.accept(poor, thirdId);
+        check("a taken order cannot be cancelled",
+                orders.cancel(rich, thirdId)
+                        == com.example.globalshop.feature.order.OrderResult.ALREADY_TAKEN);
+        check("the taker can give it up",
+                orders.giveUp(poor, thirdId)
+                        == com.example.globalshop.feature.order.OrderResult.SUCCESS);
+        check("and then it is open again", orders.orders().get(0).isOpen());
+        check("and then it can be cancelled",
+                orders.cancel(rich, thirdId)
+                        == com.example.globalshop.feature.order.OrderResult.SUCCESS);
+        check("and giving up something not taken is refused",
+                orders.giveUp(poor, thirdId)
+                        == com.example.globalshop.feature.order.OrderResult.ORDER_NOT_FOUND);
+
+        // Logging out returns what the leaver was holding, which is how an order comes back when its
+        // taker is never coming back.
+        orders.post(rich, wanted, 8, 5_000L);
+        java.util.UUID fourthId = orders.orders().get(0).id();
+        orders.accept(poor, fourthId);
+        check("one order is being held at logout", !orders.orders().get(0).isOpen());
+        check("and logging out releases exactly one",
+                orders.releaseAllHeldBy(poor.getUUID()) == 1);
+        check("and it is open again for somebody who is here",
+                orders.orders().get(0).isOpen());
+        check("and releasing again finds nothing", orders.releaseAllHeldBy(poor.getUUID()) == 0);
+
+        // Posting more than the limit is refused, and the refusal costs nothing.
+        int posted = 0;
+        for (int i = 0; i < com.example.globalshop.feature.order.OrderService.MAX_OPEN_PER_PLAYER + 2;
+                i++) {
+            if (orders.post(rich, wanted, 1, 100L)
+                    == com.example.globalshop.feature.order.OrderResult.SUCCESS) {
+                posted++;
+            }
+        }
+        check("the open-order limit is enforced",
+                posted <= com.example.globalshop.feature.order.OrderService.MAX_OPEN_PER_PLAYER);
+        check("and posting past it changed no balance further",
+                economy.getBalance(rich.getUUID()) >= posterStart + 35_000L - posted * 100L);
+
+        // Left clean: the file is saved, so the next run must not start with these orders or with a
+        // balance this section moved.
+        // ---- the time limit ----
+        // The limit checks above left the board full. Their rewards are paid back before it is cleared,
+        // because clearing alone would destroy money that is genuinely frozen — and this section then
+        // starts from a board that is actually empty.
+        for (com.example.globalshop.feature.order.OrderSavedData.Order leftover : orders.orders()) {
+            if (leftover.poster().equals(rich.getUUID())) {
+                economy.addBalance(rich.getUUID(), leftover.reward());
+            }
+        }
+        orderData.clear();
+        orders.clear();
+        check("the board is empty before the time-limit checks",
+                orders.orders().isEmpty());
+        long beforeExpiry = economy.getBalance(rich.getUUID());
+        check("a fresh order can be posted",
+                orders.post(rich, wanted, 4, 2_000L)
+                        == com.example.globalshop.feature.order.OrderResult.SUCCESS);
+        com.example.globalshop.feature.order.OrderSavedData.Order expiring =
+                orders.orders().get(orders.orders().size() - 1);
+        check("and it carries a time limit about a day out",
+                expiring.expiresAt() > System.currentTimeMillis()
+                        && expiring.expiresAt() <= System.currentTimeMillis()
+                                + com.example.globalshop.Config.orderExpiryHours() * 3_600_000L
+                                + 1_000L);
+        check("and it is not due yet", orders.countDue(System.currentTimeMillis()) == 0);
+        check("and asking to take down what is due changes nothing",
+                orders.expireDue(System.currentTimeMillis()) == 0
+                        && orders.orders().size() == 1);
+        check("and its reward is still frozen",
+                economy.getBalance(rich.getUUID()) == beforeExpiry - 2_000L);
+
+        check("when its time runs out it is taken down",
+                orders.expireDue(expiring.expiresAt() + 1L) == 1);
+        check("and it is off the board", orders.orders().isEmpty());
+        // The one that matters: the money left the wallet when this was posted, so an expiry that did
+        // not pay it back would have destroyed it.
+        check("and the reward came back to the penny",
+                economy.getBalance(rich.getUUID()) == beforeExpiry);
+
+        // A taken order is a promise to a second player, and a timer must not break it.
+        orders.post(rich, wanted, 4, 1_500L);
+        java.util.UUID heldId = orders.orders().get(0).id();
+        orders.accept(poor, heldId);
+        long whileHeld = economy.getBalance(rich.getUUID());
+        check("an order somebody holds does not expire",
+                orders.expireDue(System.currentTimeMillis() + 3_600_000L * 24L * 365L) == 0);
+        check("and it is still on the board", orders.orders().size() == 1);
+        check("and it is still theirs", !orders.orders().get(0).isOpen());
+        check("and no money moved while it was held",
+                economy.getBalance(rich.getUUID()) == whileHeld);
+        // Once the taker gives it up it is an untaken order again, and expires like one.
+        orders.giveUp(poor, heldId);
+        check("and once given up it can expire after all",
+                orders.expireDue(System.currentTimeMillis() + 3_600_000L * 24L * 365L) == 1);
+        check("and the board is empty again", orders.orders().isEmpty());
+        check("and the poster is whole", economy.getBalance(rich.getUUID()) == beforeExpiry);
+
+        long richNow = economy.getBalance(rich.getUUID());
+        if (richNow > posterStart) {
+            economy.removeBalance(rich.getUUID(), richNow - posterStart);
+        } else if (richNow < posterStart) {
+            economy.addBalance(rich.getUUID(), posterStart - richNow);
+        }
+        orderData.clear();
+        orders.clear();
+        check("and the order board is empty at the end", orders.orders().isEmpty());
+        check("and the poster's balance is back where it started",
+                economy.getBalance(rich.getUUID()) == posterStart);
+
+        // ---- homes ----
+        // A FakePlayer is a real ServerPlayer bound to a level, so everything that only needs a
+        // position and a dimension works here. The arrival does not: a FakePlayer is never in the
+        // player list, and a countdown whose player cannot be found is dropped — which is the last
+        // check below, and a real behaviour rather than a limitation.
+        com.example.globalshop.feature.home.HomeService homes = com.example.globalshop.feature.home.HomeServices.get(server);
+        com.example.globalshop.feature.home.HomeSavedData homeData = com.example.globalshop.feature.home.HomeSavedData.get(server);
+        homes.clear();
+        homeData.clear(rich.getUUID());
+        check("a player who has never set a home has none",
+                homes.homesOf(rich.getUUID()).isEmpty());
+        check("and asking to travel with none is refused",
+                homes.beginTeleport(rich, "1") == com.example.globalshop.feature.home.HomeResult.NO_HOMES);
+
+        check("setting one with no name works",
+                homes.setHome(rich, "") == com.example.globalshop.feature.home.HomeResult.SUCCESS);
+        check("and it is called 1", homes.homesOf(rich.getUUID()).get(0).name().equals("1"));
+        check("and it remembers the world and the place",
+                homes.homesOf(rich.getUUID()).get(0).dimension().equals("minecraft:overworld"));
+        check("a second one with no name becomes 2",
+                homes.setHome(rich, "") == com.example.globalshop.feature.home.HomeResult.SUCCESS
+                        && homes.homesOf(rich.getUUID()).get(1).name().equals("2"));
+        check("a name with a space is refused",
+                homes.setHome(rich, "my home") == com.example.globalshop.feature.home.HomeResult.INVALID_NAME);
+        check("and so is one that is far too long",
+                homes.setHome(rich, "aaaaaaaaaaaaaaaaaaaaaaaaa")
+                        == com.example.globalshop.feature.home.HomeResult.INVALID_NAME);
+        int before = homes.homesOf(rich.getUUID()).size();
+        check("setting a name that exists moves it rather than adding one",
+                homes.setHome(rich, "1") == com.example.globalshop.feature.home.HomeResult.SUCCESS
+                        && homes.homesOf(rich.getUUID()).size() == before);
+        for (int i = before; i < homes.maxHomes(); i++) {
+            homes.setHome(rich, "filler" + i);
+        }
+        check("the limit is reached", homes.homesOf(rich.getUUID()).size() == homes.maxHomes());
+        check("and one more is refused",
+                homes.setHome(rich, "onemore") == com.example.globalshop.feature.home.HomeResult.TOO_MANY_HOMES);
+
+        check("travelling to a name that does not exist is refused",
+                homes.beginTeleport(rich, "nowhere") == com.example.globalshop.feature.home.HomeResult.HOME_NOT_FOUND);
+        check("travelling to one that does starts a countdown",
+                homes.beginTeleport(rich, "1") == com.example.globalshop.feature.home.HomeResult.SUCCESS
+                        && homes.pendingOf(rich.getUUID()) != null);
+        check("and the seconds it reports are inside the configured countdown",
+                homes.secondsLeft(rich.getUUID()) > 0
+                        && homes.secondsLeft(rich.getUUID()) <= homes.countdownTicks() / 20 + 1);
+        check("asking again while waiting is refused",
+                homes.beginTeleport(rich, "2") == com.example.globalshop.feature.home.HomeResult.ALREADY_PENDING);
+        homes.cancel(rich.getUUID());
+        check("cancelling clears it", homes.pendingOf(rich.getUUID()) == null);
+
+        check("deleting a home that is there works",
+                homes.deleteHome(rich, "1") == com.example.globalshop.feature.home.HomeResult.SUCCESS);
+        check("and deleting one that is not is refused",
+                homes.deleteHome(rich, "1") == com.example.globalshop.feature.home.HomeResult.HOME_NOT_FOUND);
+
+        // A countdown for somebody the server cannot find is dropped, not left to fire at nobody.
+        homes.beginTeleport(rich, "2");
+        check("the countdown the next check is about really started",
+                homes.pendingOf(rich.getUUID()) != null);
+        homes.tickAt(server.getTickCount() + homes.countdownTicks());
+        check("a countdown for a player who is not on the server is forgotten",
+                homes.pendingOf(rich.getUUID()) == null);
+
+        // Left clean: the file is saved, so the next run would otherwise start with these.
+        homeData.clear(rich.getUUID());
+        homes.clear();
+        check("and the homes can be cleared again", homes.homesOf(rich.getUUID()).isEmpty());
 
         // ---- the balance event ----
         // The numbers, not just the arrival. A delta with the wrong sign would have a listener pay

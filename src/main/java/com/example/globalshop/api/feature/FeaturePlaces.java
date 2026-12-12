@@ -34,7 +34,7 @@ import net.minecraft.world.item.ItemStack;
  * mods fighting over one index is a bug in one of them, and silently losing the loser's place would
  * hide it.
  *
- * @since 1.1.0
+ * @since 1.2.0
  */
 public final class FeaturePlaces {
 

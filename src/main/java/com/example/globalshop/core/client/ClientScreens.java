@@ -178,6 +178,16 @@ public final class ClientScreens {
 
     /** Opens the bank, or replaces the one already open with fresher numbers. */
     /**
+     * Opens the homes window, or replaces the one already open.
+     *
+     * <p>Replacing rather than updating: the reply always follows something the player did, and
+     * the screen has no state — no typed amount, no page — that a rebuild would lose.
+     */
+    public static void showHomes(com.example.globalshop.feature.home.net.HomeDataPacket data) {
+        Minecraft.getInstance().setScreen(new com.example.globalshop.feature.home.client.HomeScreen(data));
+    }
+
+    /**
      * Updates an open bank window, and does nothing when there is none.
      *
      * <p>The interest sweep sends this to every player, so it has to be harmless for the ones

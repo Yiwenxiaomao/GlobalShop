@@ -8,6 +8,8 @@ import com.example.globalshop.core.network.ModNetwork;
 import com.example.globalshop.core.vip.net.VipActionPacket;
 import com.example.globalshop.core.market.net.ShopViewState;
 import com.example.globalshop.core.market.net.CreateListingPacket;
+import com.example.globalshop.core.menu.ShopMenu;
+import com.example.globalshop.feature.order.net.OrderActionPacket;
 import com.example.globalshop.core.market.net.ModifyListingPacket;
 import com.example.globalshop.core.market.net.PurchasePacket;
 import com.example.globalshop.core.social.net.BlacklistPacket;
@@ -150,6 +152,10 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
     private EditBox mineStock;
     private EditBox mineMin;
     private EditBox mineMax;
+    /** Which half of the sell tab is showing: 0 sells, 1 asks to buy. */
+    private int sellerPage;
+    private Button sellPageBack;
+    private Button sellPageForward;
     private EditBox sellPrice;
     private EditBox sellStock;
     private EditBox sellMin;
@@ -172,6 +178,14 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
     /** Opens the mailbox, which both shops deliver into when a backpack is full. */
     private Button mailboxButton;
     private Button auctionButton;
+    private Button orderAcceptButton;
+    private Button orderCancelButton;
+    private Button orderDeliverButton;
+    private Button orderGiveUpButton;
+    private Button orderTakenButton;
+    /** The grid's page switch, shown on the market tab and nowhere else. */
+    private Button gridPrevButton;
+    private Button gridNextButton;
     private Button titleButton;
     private Button checkinButton;
     private Button teleportButton;
@@ -182,6 +196,16 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
 
     /** Which page of the side column is showing. Page one holds everything built so far. */
     private int columnPage;
+    /**
+     * Whether the grid is showing buy orders instead of listings.
+     *
+     * <p>The grid's second page. Page one is the market as it has always been; page two is what
+     * everybody wants, so somebody standing in the market can take an order without going anywhere.
+     */
+    private boolean showingOrders;
+    /** The order the viewer has picked out of the grid, if any. */
+    @Nullable
+    private java.util.UUID selectedOrderId;
 
     /**
      * The buttons that belong to page one of the side column.
@@ -236,6 +260,8 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
 
     private String typedQuery = "";
     private long typedQueryAt;
+    /** Which page of the order board is showing. The listings' page is the server's; this one is ours. */
+    private int orderPage;
     private ItemStack lastSellInput = ItemStack.EMPTY;
 
     /** The last status key a sound was played for, so one result makes one noise. */
@@ -296,6 +322,18 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
                 .bounds(gx(ShopLayout.TAB_SELL_X), gy(ShopLayout.ROW_B_Y),
                         ShopLayout.TAB_SELL_W, ShopLayout.TAB_H).build());
 
+        // The grid's own page switch, beside the listing pager and built to look like it: the
+        // player pointed at that one as the shape they wanted. Separate from the pager because they
+        // do different things — one turns the pages of a list, the other chooses which list.
+        gridPrevButton = addRenderableWidget(Button.builder(Component.literal("<"),
+                        b -> turnGridPage(-1))
+                .bounds(gx(ShopLayout.MODE_PREV_X), gy(ShopLayout.ROW_B_Y),
+                        ShopLayout.MODE_BTN_W, ShopLayout.TAB_H).build());
+        gridNextButton = addRenderableWidget(Button.builder(Component.literal(">"),
+                        b -> turnGridPage(1))
+                .bounds(gx(ShopLayout.MODE_NEXT_X), gy(ShopLayout.ROW_B_Y),
+                        ShopLayout.MODE_BTN_W, ShopLayout.TAB_H).build());
+
         addRenderableWidget(Button.builder(Component.literal("<"), b -> changePage(-1))
                 .bounds(gx(ShopLayout.PAGE_PREV_X), gy(ShopLayout.ROW_B_Y),
                         ShopLayout.PAGE_BTN_W, ShopLayout.TAB_H).build());
@@ -339,6 +377,37 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
                         Component.translatable("globalshop.button.unlist"), b -> sendUnlist())
                 .bounds(gx(ShopLayout.P_X), gy(ShopLayout.P_BUTTON_Y),
                         ShopLayout.P_WIDE_BUTTON_W, ShopLayout.P_BUTTON_H).build());
+
+        // The order board's four actions, all at the same bounds, of which the one that applies is
+        // shown — the arrangement Buy and Unlist already use. Two are full width and two share the row,
+        // because delivering and giving up are alternatives a player picks between, while taking and
+        // cancelling are the only thing to do.
+        int orderHalf = ShopLayout.P_WIDE_BUTTON_W / 2 - 2;
+        orderAcceptButton = addRenderableWidget(Button.builder(
+                        Component.translatable("globalshop.order.accept"),
+                        b -> sendOrderAction(OrderActionPacket.ACCEPT))
+                .bounds(gx(ShopLayout.P_X), gy(ShopLayout.P_BUTTON_Y),
+                        ShopLayout.P_WIDE_BUTTON_W, ShopLayout.P_BUTTON_H).build());
+        orderCancelButton = addRenderableWidget(Button.builder(
+                        Component.translatable("globalshop.order.cancel"),
+                        b -> sendOrderAction(OrderActionPacket.CANCEL))
+                .bounds(gx(ShopLayout.P_X), gy(ShopLayout.P_BUTTON_Y),
+                        ShopLayout.P_WIDE_BUTTON_W, ShopLayout.P_BUTTON_H).build());
+        orderDeliverButton = addRenderableWidget(Button.builder(
+                        Component.translatable("globalshop.order.deliver"),
+                        b -> sendOrderAction(OrderActionPacket.DELIVER))
+                .bounds(gx(ShopLayout.P_X), gy(ShopLayout.P_BUTTON_Y), orderHalf,
+                        ShopLayout.P_BUTTON_H).build());
+        orderGiveUpButton = addRenderableWidget(Button.builder(
+                        Component.translatable("globalshop.order.give_up"),
+                        b -> sendOrderAction(OrderActionPacket.GIVE_UP))
+                .bounds(gx(ShopLayout.P_X + orderHalf + 4), gy(ShopLayout.P_BUTTON_Y), orderHalf,
+                        ShopLayout.P_BUTTON_H).build());
+        orderTakenButton = addRenderableWidget(Button.builder(
+                        Component.translatable("globalshop.order.taken"), b -> { })
+                .bounds(gx(ShopLayout.P_X), gy(ShopLayout.P_BUTTON_Y),
+                        ShopLayout.P_WIDE_BUTTON_W, ShopLayout.P_BUTTON_H).build());
+        orderTakenButton.active = false;
 
         // ---- my-listings tab ----
         minePrice = addRenderableWidget(moneyBox(ShopLayout.FIELD_X, ShopLayout.F1_Y, ShopLayout.FIELD_W));
@@ -460,9 +529,30 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
         sellStock = addRenderableWidget(intBox(ShopLayout.FIELD_X, ShopLayout.F2_Y, ShopLayout.FIELD_STOCK_W, 9));
         sellMin = addRenderableWidget(intBox(ShopLayout.ALT_X, ShopLayout.F2_Y, ShopLayout.ALT_W, 9));
         sellMax = addRenderableWidget(intBox(ShopLayout.FIELD_X, ShopLayout.F3_Y, ShopLayout.FIELD_W, 9));
+        // One button, two jobs, named for whichever page is showing. A second button would need a
+        // second place to live in a panel that has none to spare.
         sellButton = addRenderableWidget(Button.builder(Component.translatable("globalshop.button.list"),
-                b -> sendCreate()).bounds(gx(ShopLayout.P_X), gy(ShopLayout.P_BUTTON_Y),
+                b -> {
+                    if (sellerPage == 0) {
+                        sendCreate();
+                    } else {
+                        sendOrder();
+                    }
+                }).bounds(gx(ShopLayout.P_X), gy(ShopLayout.P_BUTTON_Y),
                 ShopLayout.SELL_BUTTON_W, ShopLayout.P_BUTTON_H).build());
+        // The pager goes in the gap between the sell button and the end of the fields: the button
+        // runs from P_X to P_X + SELL_BUTTON_W, the fields end at FIELD_X + FIELD_W, and this is what
+        // is left. Every other row in this panel is spoken for — labels, fields, hints, a button — and
+        // the window is 320 by 240 with the column's pager already on its last row.
+        int sellPagerY = ShopLayout.P_BUTTON_Y;
+        sellPageBack = addRenderableWidget(Button.builder(Component.literal("<"),
+                        b -> turnSellerPage(-1))
+                .bounds(gx(ShopLayout.P_X + ShopLayout.SELL_BUTTON_W + 4), gy(sellPagerY), 18,
+                        ShopLayout.P_BUTTON_H).build());
+        sellPageForward = addRenderableWidget(Button.builder(Component.literal(">"),
+                        b -> turnSellerPage(1))
+                .bounds(gx(ShopLayout.P_X + ShopLayout.SELL_BUTTON_W + 26), gy(sellPagerY), 18,
+                        ShopLayout.P_BUTTON_H).build());
 
         toggleableBoxes.clear();
         toggleableBoxes.add(qtyBox);
@@ -478,6 +568,10 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
         if (cached == null) {
             requestData();
         }
+        // Asks for the orders too, without a board window opening over the market. It is asked for
+        // every time the screen is built rather than cached across visits: an order somebody took
+        // while the player was away is exactly the thing a stale list would get wrong.
+        ModNetwork.sendToServer(com.example.globalshop.feature.order.net.OrderActionPacket.list());
         refreshWidgets();
     }
 
@@ -519,6 +613,10 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
         }
         tab = newTab;
         page = 0;
+        // A tab opens as itself. Order mode belongs to the market's grid, and arriving on another tab
+        // still in it left that tab's own form on screen under an order's details.
+        showingOrders = false;
+        orderPage = 0;
         refreshWidgets();
         requestData();
     }
@@ -576,7 +674,11 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
     public void refreshPlaceLabels() {
         for (int i = 0; i < pageTwoCells.size(); i++) {
             ClientFeaturePlaces.Display display = ClientFeaturePlaces.at(i);
-            pageTwoCells.get(i).setMessage(display == null ? Component.empty() : display.title());
+            // An unclaimed place says so, and says which one it is — a page of blank buttons
+            // answers no question a player is asking.
+            pageTwoCells.get(i).setMessage(display == null
+                    ? Component.translatable("globalshop.page2.empty_slot", i + 1)
+                    : display.title());
         }
     }
 
@@ -709,6 +811,10 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
                 pageTwoCells.add(cell);
             }
         }
+        // At the end, not in refreshWidgets: this method creates the buttons, and until now nothing
+        // set their text at all. A window opened after login therefore showed thirty-two blank
+        // buttons, because the registry had arrived long before the screen existed.
+        refreshPlaceLabels();
     }
 
     /** Moves the side column one page, clamped at both ends. */
@@ -765,11 +871,15 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
         boolean owned = selected != null && selected.ownedByViewer();
         boolean buyable = market && !owned;
 
-        qtyBox.setVisible(buyable);
-        qtyMinusButton.visible = buyable;
-        qtyPlusButton.visible = buyable;
-        buyButton.visible = buyable;
-        marketUnlistButton.visible = market && owned;
+        // The grid's second page shows orders, so the listings' own controls go away with the
+        // listings. Leaving Buy live would let a player buy something that is not on screen.
+        boolean listings = !ordersOnShow();
+        qtyBox.setVisible(buyable && listings);
+        qtyMinusButton.visible = buyable && listings;
+        qtyPlusButton.visible = buyable && listings;
+        buyButton.visible = buyable && listings;
+        marketUnlistButton.visible = market && owned && listings;
+        showOrderButtons();
 
         // The column is the first page's; each half of the pager is greyed at the end it cannot pass.
         for (Button button : columnPageOne) {
@@ -778,20 +888,42 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
         pagerBackButton.active = columnPage > 0;
         pagerForwardButton.active = columnPage < ShopLayout.COLUMN_PAGES - 1;
 
-        minePrice.setVisible(mine);
-        mineStock.setVisible(mine);
-        mineMin.setVisible(mine);
-        mineMax.setVisible(mine);
-        mineSaveButton.visible = mine;
-        mineRestockButton.visible = mine;
-        mineUnlistButton.visible = mine;
-        mineUnlistAllButton.visible = mine;
+        // The tab's own controls, and none of them while the grid is showing orders: this page is
+        // somebody else's request to read, not a form. Leaving them up is what put a listing's price,
+        // stock and per-buyer boxes under an order's details on the player's screen.
+        // What the mine tab hides while the grid is showing orders. The sell tab has its own rule
+        // below, because its second page is showing orders *and* its own form at the same time.
+        boolean ownTab = !ordersOnShow();
+        // The sell tab's fields and button are the sell tab's, always: its second page is the form for
+        // posting an order, and hiding that form is how this page came to have nothing on it.
+        boolean sellOwn = !showingOrders;
+        minePrice.setVisible(mine && ownTab);
+        mineStock.setVisible(mine && ownTab);
+        mineMin.setVisible(mine && ownTab);
+        mineMax.setVisible(mine && ownTab);
+        mineSaveButton.visible = mine && ownTab;
+        mineRestockButton.visible = mine && ownTab;
+        mineUnlistButton.visible = mine && ownTab;
+        mineUnlistAllButton.visible = mine && ownTab;
 
-        sellPrice.setVisible(sell);
-        sellStock.setVisible(sell);
-        sellMin.setVisible(sell);
-        sellMax.setVisible(sell);
-        sellButton.visible = sell;
+        // Page two asks for a reward and an amount, in the price and stock boxes. The two boxes
+        // that mean nothing to an order — the least and most one buyer may take — are hidden there.
+        sellPrice.setVisible(sell && sellOwn);
+        sellStock.setVisible(sell && sellOwn);
+        sellMin.setVisible(sell && sellOwn && sellerPage == 0);
+        sellMax.setVisible(sell && sellOwn && sellerPage == 0);
+        sellButton.visible = sell && sellOwn;
+        sellButton.setMessage(Component.translatable(sellerPage == 0
+                ? "globalshop.button.list" : "globalshop.button.post_order"));
+        // Shown where the grid can be turned: the market's board and your own. Not on the sell tab,
+        // which has a pager of its own for the same two ideas — two sets of arrows doing different jobs
+        // on one screen is what the player complained about.
+        gridPrevButton.visible = market || mine;
+        gridNextButton.visible = market || mine;
+        sellPageBack.visible = sell && sellOwn;
+        sellPageForward.visible = sell && sellOwn;
+        sellPageBack.active = sellerPage > 0;
+        sellPageForward.active = sellerPage < 1;
 
         // The blacklist editor, which only the server can grant. The button is hidden entirely
         // for everyone else rather than shown greyed out: an unavailable moderation tool is not
@@ -815,7 +947,132 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
         tabSellButton.active = !sell;
     }
 
+    /**
+     * Turns the grid between the market's listings and the board's orders.
+     *
+     * <p>Two pages, so the delta is clamped rather than wrapped: an arrow that jumps from the last
+     * page to the first is one a player presses by accident and then cannot undo.
+     */
+    /** The order the viewer has picked, or null. */
+    @Nullable
+    private com.example.globalshop.feature.order.net.OrderDataPacket.Row selectedOrder() {
+        if (selectedOrderId == null) {
+            return null;
+        }
+        for (com.example.globalshop.feature.order.net.OrderDataPacket.Row row
+                : com.example.globalshop.feature.order.client.ClientOrders.rows()) {
+            if (row.id().equals(selectedOrderId)) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /** Whether this viewer posted the order. */
+    private boolean orderIsMine(com.example.globalshop.feature.order.net.OrderDataPacket.Row row) {
+        return this.minecraft != null && this.minecraft.player != null
+                && this.minecraft.player.getUUID().equals(row.poster());
+    }
+
+    /** Whether this viewer took the order. */
+    private boolean orderIsMineToDo(
+            com.example.globalshop.feature.order.net.OrderDataPacket.Row row) {
+        return this.minecraft != null && this.minecraft.player != null && row.acceptedBy() != null
+                && this.minecraft.player.getUUID().equals(row.acceptedBy());
+    }
+
+    /**
+     * Shows the one button that applies to the selected order.
+     *
+     * <p>The state machine is the board window's, unchanged: an open order somebody else posted offers
+     * Take, your own open one offers Cancel, one you hold offers Deliver and Give up, and one somebody
+     * else holds offers a greyed button naming them. That last one is not decoration — a row where
+     * nothing works and nothing says why reads as a broken mod.
+     */
+    private void showOrderButtons() {
+        com.example.globalshop.feature.order.net.OrderDataPacket.Row row = selectedOrder();
+        boolean active = showingOrders && row != null && tab != Tab.BLACKLIST;
+        boolean open = active && row.isOpen();
+        boolean mine = active && orderIsMine(row);
+        boolean holding = active && orderIsMineToDo(row);
+
+        orderAcceptButton.visible = open && !mine;
+        orderCancelButton.visible = open && mine;
+        orderDeliverButton.visible = active && !row.isOpen() && holding;
+        orderGiveUpButton.visible = orderDeliverButton.visible;
+        orderTakenButton.visible = active && !row.isOpen() && !holding;
+    }
+
+    /** Sends one of the board's actions about the selected order. */
+    private void sendOrderAction(int action) {
+        if (selectedOrderId != null) {
+            ModNetwork.sendToServer(OrderActionPacket.of(action, selectedOrderId));
+        }
+    }
+
+    /**
+     * Whether the grid is showing orders rather than listings.
+     *
+     * <p>Two ways in, because two pages mean it: the switch beside the listing pager, and the sell tab's
+     * own second page. The second one matters — the page you post an order from has to be able to show
+     * you the orders you have posted, or checking one means leaving the screen you posted it on.
+     */
+    private boolean ordersOnShow() {
+        return showingOrders || (tab == Tab.SELL && sellerPage == 1);
+    }
+
+    /**
+     * Whether this grid shows only this viewer's own orders.
+     *
+     * <p>The mine and sell tabs are about your things. The market's board is the one place everybody's
+     * orders sit together, and it is where you go to take somebody else's work.
+     */
+    private boolean ownOrdersOnly() {
+        return tab == Tab.MINE || tab == Tab.SELL;
+    }
+
+    private void turnGridPage(int delta) {
+        showingOrders = delta > 0;
+        // Each board opens on its first page: a player who paged to the end of the orders and then went
+        // to the listings and back would otherwise land in the middle of a list they had forgotten.
+        if (delta > 0) {
+            orderPage = 0;
+        }
+        selectedOrderId = null;
+        // Orders usually arrive while page one is showing, so the first one has to be picked out here
+        // as well as when the data lands — otherwise turning to a full page leaves the panel empty.
+        autoSelectFirstOrder();
+        refreshWidgets();
+    }
+
+    /**
+     * Picks out the first order, if orders are on show and none is picked out.
+     *
+     * <p>The listing side of the grid has done this from the start. Without it, page two showed a grid
+     * of orders and a panel that said there was nothing selected, and the player had to click something
+     * before the page told them anything at all.
+     */
+    private void autoSelectFirstOrder() {
+        java.util.List<com.example.globalshop.feature.order.net.OrderDataPacket.Row> orders =
+                visibleOrders();
+        if (selectedOrderId != null
+                && orders.stream().noneMatch(r -> r.id().equals(selectedOrderId))) {
+            selectedOrderId = null;
+        }
+        if (selectedOrderId == null && ordersOnShow() && !orders.isEmpty()) {
+            selectedOrderId = orders.get(0).id();
+        }
+    }
+
     private void changePage(int delta) {
+        if (ordersOnShow()) {
+            // The order board's own pages. Turned here rather than asked for: the client already has
+            // every order, so there is nothing to request and nothing to wait for.
+            orderPage = Math.max(0, Math.min(orderPageCount() - 1, orderPage + delta));
+            autoSelectFirstOrder();
+            refreshWidgets();
+            return;
+        }
         ShopDataPacket data = ClientShopCache.data();
         int pageCount = (data == null) ? 1 : data.pageCount();
         int next = Math.max(0, Math.min(pageCount - 1, page + delta));
@@ -1092,6 +1349,32 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
                 clampToInt(stock.getAsLong()), clampToInt(min.getAsLong()), clampToInt(max.getAsLong())));
     }
 
+    private void turnSellerPage(int delta) {
+        sellerPage = Math.max(0, Math.min(1, sellerPage + delta));
+        refreshWidgets();
+    }
+
+    /**
+     * Posts a buy order.
+     *
+     * <p>The item is whatever is in the market's input slot — the same slot the sell page escrows from,
+     * so a player puts the thing they want where they would put the thing they are selling. It is not
+     * taken: an order asks for an item, and the slot is how the player says which one.
+     */
+    private void sendOrder() {
+        OptionalLong reward = MoneyFormat.parse(sellPrice.getValue());
+        OptionalLong amount = parsePositive(sellStock.getValue());
+        if (reward.isEmpty() || amount.isEmpty()) {
+            return;
+        }
+        ItemStack wanted = menu.getSlot(ShopMenu.INPUT_SLOT_INDEX).getItem();
+        if (wanted.isEmpty()) {
+            return;
+        }
+        ModNetwork.sendToServer(OrderActionPacket.post(wanted, clampToInt(amount.getAsLong()),
+                reward.getAsLong()));
+    }
+
     private void sendCreate() {
         OptionalLong price = MoneyFormat.parse(sellPrice.getValue());
         OptionalLong stock = parsePositive(sellStock.getValue());
@@ -1132,6 +1415,9 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
         if (selectedId == null && !listings.isEmpty()) {
             selectListing(listings.get(0));
         }
+        // The orders get the same treatment, for the same reason: a full grid beside a panel saying
+        // nothing is selected is a worse answer than showing what the first thing is.
+        autoSelectFirstOrder();
 
         if (tab == Tab.SELL) {
             prefillSellFromInput();
@@ -1239,6 +1525,113 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
         return null;
     }
 
+    /**
+     * Draws the open orders into the same cells the listings use.
+     *
+     * <p>The count rides on the icon the way it does in any inventory, and the reward and the two
+     * names are in the panel rather than in an eighteen-pixel cell, where there is no room for them
+     * and no language in which they would fit.
+     */
+    private void drawOrderGrid(GuiGraphics graphics, double mouseX, double mouseY) {
+        java.util.List<com.example.globalshop.feature.order.net.OrderDataPacket.Row> orders =
+                visibleOrders();
+        int perPage = ShopLayout.COLS * ShopLayout.ROWS;
+        int from = orderPage * perPage;
+        int hovered = cellIndexAt(mouseX, mouseY);
+        for (int slot = 0; slot < perPage && from + slot < orders.size(); slot++) {
+            int index = from + slot;
+            int cellX = gx(ShopLayout.GRID_X + (slot % ShopLayout.COLS) * ShopLayout.CELL);
+            int cellY = gy(ShopLayout.GRID_Y + (slot / ShopLayout.COLS) * ShopLayout.CELL);
+            com.example.globalshop.feature.order.net.OrderDataPacket.Row order = orders.get(index);
+            graphics.renderItem(order.wanted(), cellX, cellY);
+            graphics.renderItemDecorations(this.font,
+                    order.wanted().copyWithCount(order.count()), cellX, cellY);
+            if (!order.isOpen()) {
+                // Taken. Veiled the way an expired listing is, so "somebody is already on this" reads
+                // at a glance rather than only after selecting it.
+                graphics.fill(cellX, cellY, cellX + 16, cellY + 16, C_EXPIRED_VEIL);
+            }
+            if (order.id().equals(selectedOrderId)) {
+                outline(graphics, cellX - 1, cellY - 1, cellX + 16, cellY + 16, C_SELECT);
+                outline(graphics, cellX - 2, cellY - 2, cellX + 17, cellY + 17, C_SELECT);
+            } else if (index == hovered) {
+                outline(graphics, cellX - 1, cellY - 1, cellX + 16, cellY + 16, C_HOVER);
+            }
+        }
+        // Nothing is drawn for an empty board: the panel already says so, in a much larger space.
+        // Drawing it here as well put it under the grid, which is where the side column's buttons
+        // begin, and the player saw the sentence twice with one copy on top of a button.
+    }
+
+    /**
+     * The orders the grid is showing: those matching the search box, grouped by item.
+     *
+     * <p>Sorted by item, then by the biggest reward, then by id so the order never wobbles between
+     * frames. The item first is the point of it — a board where the same thing appears in four places
+     * makes a player read all four to find the best one.
+     */
+    private java.util.List<com.example.globalshop.feature.order.net.OrderDataPacket.Row>
+            visibleOrders() {
+        String needle = searchBox == null ? ""
+                : searchBox.getValue().trim().toLowerCase(java.util.Locale.ROOT);
+        java.util.List<com.example.globalshop.feature.order.net.OrderDataPacket.Row> rows =
+                new java.util.ArrayList<>();
+        for (com.example.globalshop.feature.order.net.OrderDataPacket.Row row
+                : com.example.globalshop.feature.order.client.ClientOrders.rows()) {
+            if (ownOrdersOnly() && !orderIsMine(row)) {
+                continue;
+            }
+            if (needle.isEmpty() || matchesOrder(row, needle)) {
+                rows.add(row);
+            }
+        }
+        rows.sort(java.util.Comparator
+                .comparing((com.example.globalshop.feature.order.net.OrderDataPacket.Row r) ->
+                        r.wanted().getHoverName().getString())
+                .thenComparing(java.util.Comparator.comparingLong(
+                        com.example.globalshop.feature.order.net.OrderDataPacket.Row::reward)
+                        .reversed())
+                .thenComparing(
+                        com.example.globalshop.feature.order.net.OrderDataPacket.Row::id));
+        return rows;
+    }
+
+    /** Whether an order's item matches what is typed, by its shown name or by its registry id. */
+    private boolean matchesOrder(
+            com.example.globalshop.feature.order.net.OrderDataPacket.Row row, String needle) {
+        if (row.wanted().getHoverName().getString().toLowerCase(java.util.Locale.ROOT)
+                .contains(needle)) {
+            return true;
+        }
+        // The id as well as the name: a Chinese client shows 钻石 and an English one shows Diamond, and
+        // a player searching for either should find the same board.
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM
+                .getKey(row.wanted().getItem()).getPath().toLowerCase(java.util.Locale.ROOT)
+                .contains(needle);
+    }
+
+    /** How many pages the order board has, at least one so the label never reads 0/0. */
+    private int orderPageCount() {
+        int visible = visibleOrders().size();
+        return Math.max(1, (visible + ShopLayout.COLS * ShopLayout.ROWS - 1)
+                / (ShopLayout.COLS * ShopLayout.ROWS));
+    }
+
+    /** The order in the cell under the mouse, or null. */
+    @Nullable
+    private com.example.globalshop.feature.order.net.OrderDataPacket.Row orderAt(double mouseX,
+                                                                                double mouseY) {
+        int index = cellIndexAt(mouseX, mouseY);
+        if (index < 0) {
+            return null;
+        }
+        // The cell counts from the top of the page being shown, the list from the top of the board.
+        int absolute = orderPage * (ShopLayout.COLS * ShopLayout.ROWS) + index;
+        java.util.List<com.example.globalshop.feature.order.net.OrderDataPacket.Row> orders =
+                visibleOrders();
+        return absolute >= orders.size() ? null : orders.get(absolute);
+    }
+
     @Nullable
     private ListingView listingAt(double mouseX, double mouseY) {
         int index = cellIndexAt(mouseX, mouseY);
@@ -1275,7 +1668,19 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
             ModNetwork.sendToServer(new VipActionPacket(VipActionPacket.STATUS));
             return true;
         }
-        if (button == 0) {
+        if (button == 0 && ordersOnShow() && tab != Tab.BLACKLIST) {
+            com.example.globalshop.feature.order.net.OrderDataPacket.Row order =
+                    orderAt(mouseX, mouseY);
+            if (order != null) {
+                selectedOrderId = order.id();
+                refreshWidgets();
+                return true;
+            }
+        }
+        // Not while orders are on show: the listings are not drawn, so a click in one of their cells
+        // must not select one. Without this, pressing an empty cell on page two quietly picked a
+        // listing, and turning back showed it selected.
+        if (button == 0 && !ordersOnShow()) {
             ListingView clicked = listingAt(mouseX, mouseY);
             if (clicked != null) {
                 selectListing(clicked);
@@ -1445,8 +1850,11 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
         // ---- market grid ----
         // In the blacklist editor the same cells show blocked items instead, so the market grid
         // is skipped rather than drawn underneath and then covered.
+        // Not in order mode: the orders are drawn into the same cells further down, and drawing the
+        // listings first left them underneath — with no orders on the server, the grid showed the
+        // listings on page two, page one's selection ring and all.
         for (int index = 0;
-             tab != Tab.BLACKLIST && index < listings.size()
+             tab != Tab.BLACKLIST && !ordersOnShow() && index < listings.size()
                      && index < ShopLayout.COLS * ShopLayout.ROWS;
              index++) {
             int cellX = gx(ShopLayout.GRID_X + (index % ShopLayout.COLS) * ShopLayout.CELL);
@@ -1470,12 +1878,17 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
 
         if (tab == Tab.BLACKLIST) {
             drawBlockedGrid(graphics, mouseX, mouseY);
+        } else if (ordersOnShow()) {
+            drawOrderGrid(graphics, mouseX, mouseY);
         }
 
         // ---- header ----
-        int pageCount = (data == null) ? 1 : data.pageCount();
-        draw(graphics, (page + 1) + "/" + pageCount, ShopLayout.PAGE_TEXT_X,
-                ShopLayout.ROW_B_Y + 4, C_TEXT);
+        // Whichever board is on screen: the listings' pages come from the server, the orders' are
+        // counted here, and the label has to agree with the arrows beside it.
+        int pageCount = ordersOnShow() ? orderPageCount()
+                : ((data == null) ? 1 : data.pageCount());
+        draw(graphics, ((ordersOnShow() ? orderPage : page) + 1) + "/" + pageCount,
+                ShopLayout.PAGE_TEXT_X, ShopLayout.ROW_B_Y + 4, C_TEXT);
 
         // The balance is abbreviated and then hard-capped, so no configuration and no
         // language can make it grow leftwards into the sort buttons.
@@ -1539,14 +1952,35 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
         // The grid shows blocked items in the editor, not lots; leaving the listing hover in
         // place would describe a lot that is not on the screen.
         boolean blockedMode = tab == Tab.BLACKLIST;
-        List<ListingView> listings = blockedMode ? List.of() : ClientShopCache.listings();
+        // Nothing in order mode either: the cells describe orders, so a listing must not answer for
+        // what is under the cursor. The blacklist editor is already excluded for the same reason.
+        List<ListingView> listings = (blockedMode || ordersOnShow()) ? List.of()
+                : ClientShopCache.listings();
         int hovered = blockedMode ? -1 : cellIndexAt(mouseX, mouseY);
-        ListingView selected = selectedListing();
+        ListingView selected = ordersOnShow() ? null : selectedListing();
 
         ItemStack stack = null;
         List<Component> lines = null;
 
-        if (hovered >= 0 && hovered < listings.size()) {
+        if (ordersOnShow() && hovered >= 0) {
+            // The order's own tooltip. This is where the reward and the two names live: the cell is
+            // eighteen pixels and holds an icon and a count, and no language fits in what is left.
+            com.example.globalshop.feature.order.net.OrderDataPacket.Row order =
+                    orderAt(mouseX, mouseY);
+            if (order != null) {
+                stack = order.wanted().copyWithCount(order.count());
+                lines = new java.util.ArrayList<>();
+                lines.add(Component.translatable("globalshop.field.reward")
+                        .append(Component.literal(" "
+                                + com.example.globalshop.api.economy.MoneyFormat
+                                        .format(order.reward()))));
+                lines.add(Component.translatable("globalshop.order.poster", order.posterName()));
+                if (!order.isOpen()) {
+                    lines.add(Component.translatable("globalshop.order.taken_by",
+                            order.acceptedName()));
+                }
+            }
+        } else if (hovered >= 0 && hovered < listings.size()) {
             stack = listings.get(hovered).display();
         } else if (selected != null && panelIconHovered(mouseX, mouseY)) {
             stack = selected.display();
@@ -1579,11 +2013,49 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
                 && mouseY >= y && mouseY < y + ShopLayout.P_ICON_SIZE;
     }
 
+    /**
+     * The selected order: what is wanted, what it pays, and who is involved.
+     *
+     * <p>Both names always, not only the taker's. An order board where you cannot tell who you are
+     * dealing with is a board nobody uses twice, and the poster is the one who owes the money.
+     */
+    private void drawOrderPanel(GuiGraphics graphics) {
+        int left = ShopLayout.P_X;
+        com.example.globalshop.feature.order.net.OrderDataPacket.Row row = selectedOrder();
+        if (row == null) {
+            draw(graphics, truncateComponent(Component.translatable("globalshop.order.none"),
+                    ShopLayout.PANEL_W - 10), left, ShopLayout.P_NAME_Y + 24, C_TEXT_DIM);
+            return;
+        }
+
+        graphics.renderItem(row.wanted(), gx(left), gy(ShopLayout.P_NAME_Y - 2));
+        draw(graphics, truncate(row.wanted().getHoverName().getString() + " x" + row.count(),
+                        ShopLayout.PANEL_W - 30), left + 22, ShopLayout.P_NAME_Y + 2, C_TEXT);
+        draw(graphics, truncate(Component.translatable("globalshop.field.reward").getString() + " "
+                        + com.example.globalshop.api.economy.MoneyFormat.format(row.reward()),
+                        ShopLayout.PANEL_W - 10), left, ShopLayout.P_SELLER_Y, C_PRICE);
+        draw(graphics, truncate(Component.translatable("globalshop.order.poster", row.posterName())
+                        .getString(), ShopLayout.PANEL_W - 10), left, ShopLayout.P_SELLER_Y + 11,
+                C_TEXT_DIM);
+        if (!row.isOpen()) {
+            draw(graphics, truncate(Component.translatable("globalshop.order.taken_by",
+                            row.acceptedName()).getString(), ShopLayout.PANEL_W - 10), left,
+                    ShopLayout.P_SELLER_Y + 22, C_TEXT_DIM);
+        }
+    }
+
     private void drawPanel(GuiGraphics graphics, @Nullable ListingView selected) {
         int left = ShopLayout.P_X;
 
         if (tab == Tab.BLACKLIST) {
             drawBlacklistPanel(graphics);
+            return;
+        }
+
+        // The switch, not the grid's question: on the sell tab's second page the grid shows your
+        // orders but the panel is the form for posting one, and hiding it left that page empty.
+        if (showingOrders) {
+            drawOrderPanel(graphics);
             return;
         }
 
@@ -1709,6 +2181,15 @@ public class ShopScreen extends AbstractContainerScreen<ShopMenu> {
 
     private void drawFormRows(GuiGraphics graphics) {
         int left = ShopLayout.P_X;
+        // Page two of the sell tab puts different questions in the same boxes, so it gets different
+        // words. The mine tab shares this method and is unaffected.
+        if (tab == Tab.SELL && sellerPage == 1) {
+            draw(graphics, Component.translatable("globalshop.field.reward"), left,
+                    ShopLayout.F1_LABEL_Y, C_TEXT);
+            draw(graphics, Component.translatable("globalshop.field.amount"), left,
+                    ShopLayout.F2_LABEL_Y, C_TEXT);
+            return;
+        }
         draw(graphics, Component.translatable("globalshop.field.price"), left, ShopLayout.F1_LABEL_Y, C_TEXT);
         draw(graphics, Component.translatable("globalshop.field.stock"), left, ShopLayout.F2_LABEL_Y, C_TEXT);
         draw(graphics, Component.translatable("globalshop.field.min"),

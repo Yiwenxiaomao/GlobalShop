@@ -13,7 +13,7 @@ import net.minecraftforge.eventbus.api.Event;
  *
  * <p>Fired on the server thread. The player is online and really did click.
  *
- * @since 1.1.0
+ * @since 1.2.0
  */
 @Cancelable
 public class FeaturePlaceUsedEvent extends Event {

@@ -94,6 +94,10 @@ public class GlobalShop {
             ModArgumentTypes.register();
             // Networking must be registered after both sides exist, on the mod bus.
             ModNetwork.register();
+            // Page two's places are claimed here, once, before anybody can log in — the client is
+            // told what is on that page when it logs in, so a place registered later would be
+            // invisible until the next login.
+            com.example.globalshop.feature.home.HomePlace.register();
         });
     }
 

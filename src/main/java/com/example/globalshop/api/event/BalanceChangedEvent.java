@@ -16,7 +16,7 @@ import net.minecraftforge.eventbus.api.Event;
  * <p>The two amounts are the balance before and after, so a listener does not have to guess the
  * direction or the size from a delta that might be zero either way.
  *
- * @since 1.1.0
+ * @since 1.2.0
  */
 public class BalanceChangedEvent extends Event {
 

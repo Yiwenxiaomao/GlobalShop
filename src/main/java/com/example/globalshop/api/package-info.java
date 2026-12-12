@@ -48,7 +48,7 @@
  *   <li>Change an existing translation key. Add one.</li>
  * </ul>
  *
- * @since 1.1.0
+ * @since 1.2.0
  *
  * <h2>中文说明</h2>
  *

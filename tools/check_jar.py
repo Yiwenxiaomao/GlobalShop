@@ -20,6 +20,17 @@ import zipfile
 from collections import defaultdict
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def declared_version():
+    """The version the build is asked for, read rather than remembered.
+
+    A literal here would have to be edited every release, and the release after the one somebody forgets
+    is the one where this check starts lying about a jar it has just approved.
+    """
+    found = re.search(r"^mod_version=(.+)$",
+                      (ROOT / "gradle.properties").read_text(encoding="utf-8"), re.M)
+    return found.group(1).strip() if found else "unknown"
 BUILT = ROOT / "build/classes/java/main"
 PREFIX = "com/example/globalshop/"
 # The only packages the source is allowed to produce. A package outside this list is a leftover.
@@ -131,8 +142,8 @@ same_keys = set(languages["en_us"]) == set(languages["zh_cn"])
 problems = []
 if only_jar or only_disk:
     problems.append("the jar holds classes the compiler did not produce, or is missing some")
-if not version or version.group(1) != "1.1.0":
-    problems.append("the version is not 1.1.0")
+if not version or version.group(1) != declared_version():
+    problems.append(f"the version is not {declared_version()}, which gradle.properties asks for")
 if not same_keys:
     problems.append("the two language files do not carry the same keys")
 

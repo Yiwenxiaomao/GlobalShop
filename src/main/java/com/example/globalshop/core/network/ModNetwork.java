@@ -3,6 +3,10 @@ package com.example.globalshop.core.network;
 import com.example.globalshop.GlobalShop;
 import com.example.globalshop.feature.bank.net.BankActionPacket;
 import com.example.globalshop.feature.bank.net.BankDataPacket;
+import com.example.globalshop.feature.home.net.HomeActionPacket;
+import com.example.globalshop.feature.order.net.OrderActionPacket;
+import com.example.globalshop.feature.order.net.OrderDataPacket;
+import com.example.globalshop.feature.home.net.HomeDataPacket;
 import com.example.globalshop.core.social.net.BlacklistPacket;
 import com.example.globalshop.api.feature.net.FeaturePlaceUsePacket;
 import com.example.globalshop.api.feature.net.FeaturePlacesDataPacket;
@@ -89,7 +93,7 @@ public final class ModNetwork {
      *
      * <p>2: BankDataPacket carries whether the reply should open the window or only refresh it.
      */
-    private static final String PROTOCOL_VERSION = "2";
+    private static final String PROTOCOL_VERSION = "6";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             java.util.Objects.requireNonNull(
@@ -198,6 +202,14 @@ public final class ModNetwork {
         CHANNEL.registerMessage(nextMessageId++, FeaturePlacesDataPacket.class,
                 FeaturePlacesDataPacket::encode, FeaturePlacesDataPacket::decode,
                 FeaturePlacesDataPacket::handle);
+        CHANNEL.registerMessage(nextMessageId++, HomeActionPacket.class,
+                HomeActionPacket::encode, HomeActionPacket::decode, HomeActionPacket::handle);
+        CHANNEL.registerMessage(nextMessageId++, HomeDataPacket.class,
+                HomeDataPacket::encode, HomeDataPacket::decode, HomeDataPacket::handle);
+        CHANNEL.registerMessage(nextMessageId++, OrderActionPacket.class,
+                OrderActionPacket::encode, OrderActionPacket::decode, OrderActionPacket::handle);
+        CHANNEL.registerMessage(nextMessageId++, OrderDataPacket.class,
+                OrderDataPacket::encode, OrderDataPacket::decode, OrderDataPacket::handle);
 
         // The server shop speaks over the same channel but with its own messages, so a client
         // cannot reach one shop's handler through the other's packet type.

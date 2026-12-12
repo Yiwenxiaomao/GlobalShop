@@ -1,7 +1,7 @@
 /**
- * One package per 1.1.0 feature, each owning everything it needs.
+ * One package per 1.2.0 feature, each owning everything it needs.
  *
- * <p>1.1.0 每个功能一个包，各自拥有它需要的全部文件。
+ * <p>1.2.0 每个功能一个包，各自拥有它需要的全部文件。
  *
  * <p>A feature's service, saved data, result enum, packets and screen are all inside its own directory. Adding a fifth thing to the bank means opening feature/bank and nothing else.
  *

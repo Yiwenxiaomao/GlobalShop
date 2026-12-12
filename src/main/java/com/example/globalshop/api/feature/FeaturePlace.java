@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
  * <p>Use {@link FeaturePlaces#of(Component, ItemStack, java.util.function.Consumer)} to make one
  * without writing a class.
  *
- * @since 1.1.0
+ * @since 1.2.0
  */
 public interface FeaturePlace {
 

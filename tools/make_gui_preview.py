@@ -41,11 +41,12 @@ L = {
     "ROW_B_Y": 24, "TAB_H": 16,
     "TAB_MARKET_X": 8, "TAB_MARKET_W": 46,
     "TAB_MINE_X": 58, "TAB_MINE_W": 68,
-    "TAB_SELL_X": 130, "TAB_SELL_W": 44,
-    "PAGE_PREV_X": 186, "PAGE_BTN_W": 14,
-    "PAGE_TEXT_X": 204,
-    "PAGE_NEXT_X": 246,
-    "REFRESH_X": 268, "REFRESH_W": 44,
+    "TAB_SELL_X": 130, "TAB_SELL_W": 26,
+    "MODE_PREV_X": 158, "MODE_NEXT_X": 180, "MODE_BTN_W": 22,
+    "PAGE_PREV_X": 206, "PAGE_BTN_W": 14,
+    "PAGE_TEXT_X": 224,
+    "PAGE_NEXT_X": 250,
+    "REFRESH_X": 268, "REFRESH_W": 38,
 
     # The column left of the backpack, below the grid. Empty until the ranking, trade log and
     # blacklist buttons were added there.
@@ -313,6 +314,11 @@ def build(tab):
         button(d, x, L["ROW_B_Y"], w, L["TAB_H"], name,
                colour=TEXT if on else (70, 70, 70), pressed=on)
 
+    # The grid's own page switch, between the narrowed sell tab and the listing pager.
+    button(d, L["MODE_PREV_X"], L["ROW_B_Y"], L["MODE_BTN_W"], L["TAB_H"], "<",
+           name="grid page prev")
+    button(d, L["MODE_NEXT_X"], L["ROW_B_Y"], L["MODE_BTN_W"], L["TAB_H"], ">",
+           name="grid page next")
     button(d, L["PAGE_PREV_X"], L["ROW_B_Y"], L["PAGE_BTN_W"], L["TAB_H"], "<")
     label(d, "1/3", L["PAGE_TEXT_X"], L["ROW_B_Y"] + 4)
     button(d, L["PAGE_NEXT_X"], L["ROW_B_Y"], L["PAGE_BTN_W"], L["TAB_H"], ">")
@@ -409,6 +415,11 @@ def build(tab):
         label(d, truncate_mc("Stock is taken from your backpack.", L["PANEL_W"] - 10),
               cx, L["HINT_Y"], TEXT_DIM, name="sell hint 2")
         button(d, cx, L["P_BUTTON_Y"], 140, L["P_BUTTON_H"], "LIST ITEM")
+    # The sell tab's own pager is not drawn here, and the reason is not an offset — an earlier
+    # comment claimed one and was wrong. This preview draws every panel of the market window into one
+    # image with one box list, so it cannot tell a button that is only on the sell tab from one that is
+    # only on the mine tab, and those two share this row. Drawing the pager here would produce a
+    # collision report that is real about the image and false about the game.
 
     # ---------- player inventory ----------
     step = L["INV_ROW_STEP"]
@@ -809,6 +820,57 @@ def build_bank():
     return img
 
 
+def build_homes():
+    """The homes window, whose geometry lives in feature/home/client/.
+
+    Read from the source like every other window here. Its rows are the part worth auditing: each one
+    carries a name, a position and two buttons, which is exactly the arrangement where a long name
+    runs into the button beside it and nobody notices until a player names a home something long.
+    """
+    BOXES.clear()
+    src = (ROOT / "src" / "main" / "java" / "com" / "example" / "globalshop" / "feature" / "home"
+           / "client" / "HomeScreen.java")
+
+    def n(name, fallback):
+        value = java_int(src, name)
+        return fallback if value is None else value
+
+    win_w = n("WIN_W", 300)
+    row_h = n("ROW_H", 22)
+    header_y = n("HEADER_Y", 8)
+    first_row_y = n("FIRST_ROW_Y", 34)
+    footer_h = n("FOOTER_H", 40)
+    gap = n("COUNTDOWN_GAP", 2)
+    inset = n("ROW_BUTTON_INSET", 154)
+    rows = ["1", "2", "3"]
+    win_h = first_row_y + len(rows) * row_h + footer_h
+
+    img = new_panel(win_w, win_h)
+    d = ImageDraw.Draw(img)
+    raised(d, 0, 0, win_w - 1, win_h - 1)
+
+    centred(d, "Your homes", 0, win_w, header_y, name="homes title")
+    for i, name in enumerate(rows):
+        y = first_row_y + i * row_h
+        label(d, name, 10, y + 5, name=f"homes row {i} name")
+        # Clipped exactly as the screen clips it, or this would report a collision that is no
+        # longer there — and an audit that cries wolf gets skipped.
+        where = "overworld 12 64 -3"
+        room = (win_w - inset - 6) - 10 - mc_width(name) - 8
+        while where and mc_width(where) > room:
+            where = where[:-1]
+        label(d, where, 10 + mc_width(name) + 8, y + 5, name=f"homes row {i} where")
+        button(d, win_w - 154, y, 70, 18, "Travel", name=f"homes travel {i}")
+        button(d, win_w - 80, y, 70, 18, "Delete", name=f"homes delete {i}")
+    # The countdown line, below the rows and above the footer. The preview did not draw this at
+    # all, which is why it never reported the overlap that put it through the only home a player had.
+    centred(d, "3s to home2...", 0, win_w, first_row_y + len(rows) * row_h + gap,
+            name="homes countdown")
+    # One footer button, as the screen has: setting a home is a command now, not a button.
+    button(d, 40, win_h - 26, win_w - 80, 18, "Close", name="homes close")
+    return img
+
+
 def main():
     """Stacked vertically and scaled up, so the text stays legible when inspected."""
     panels = []
@@ -844,6 +906,11 @@ def main():
     img = build_bank()
     results["Bank"] = sorted(set(audit()))
     panels.append(("Bank", img))
+
+    # The homes window, the newest one.
+    img = build_homes()
+    results["Homes"] = sorted(set(audit()))
+    panels.append(("Homes", img))
 
     pad, label_h = 10, 18
     w = max(p.width for _, p in panels) + pad * 2

@@ -37,7 +37,7 @@ server sends it.
 gradlew.bat build
 ```
 
-The jar lands in `build/libs/globalshop-1.1.0.jar`.
+The jar lands in `build/libs/globalshop-1.2.0.jar`.
 
 > **If `gradlew` cannot download Gradle**, the wrapper points at a mirror because
 > `services.gradle.org` redirects to GitHub, which is unreachable from some networks.
@@ -53,7 +53,7 @@ The jar lands in `build/libs/globalshop-1.1.0.jar`.
 
 ## 3. Installing
 
-Copy `globalshop-1.1.0.jar` into the `mods/` folder.
+Copy `globalshop-1.2.0.jar` into the `mods/` folder.
 
 ### Client vs server — this matters
 
@@ -415,7 +415,7 @@ $env:JAVA_TOOL_OPTIONS = "-Dglobalshop.selftest=true"; ./gradlew.bat runServer
 
 The result appears in the server log as a series of `[selftest] PASS/FAIL` lines ending
 in `RESULT n passed, m failed, k skipped`. A clean run reports
-`RESULT 544 passed, 0 failed, 0 skipped`. The test is repeatable: it removes the listings
+`RESULT 753 passed, 0 failed, 0 skipped`. The test is repeatable: it removes the listings
 it creates, drains the mailboxes it used and restores the balances it touched, so running
 it twice against the same world gives the same result. It does leave two reserved
 accounts (`GS_Alice`, `GS_Bob`) with a zero balance behind.
@@ -586,6 +586,11 @@ tools/make_mod_icon.py       draws the 256x256 mod icon (mods.toml logoFile)
 tools/make_gui_preview.py    renders the window as an image, for reviewing the layout
 tools/check_guide_parity.py  checks the two guides still say the same things
 tools/check_docs_against_code.py  checks the guide's commands and config defaults against the code
+tools/check_i18n.py          checks both languages have the same keys, and nothing is hardcoded
+tools/check_unused_lang.py   checks every language key can actually be shown
+tools/check_package_docs.py  checks every package explains itself in both languages
+tools/check_doc_paths.py     checks every path a document names still exists
+tools/check_jar.py           checks the jar holds exactly what the compiler produced
 ```
 
 ### Keeping the guide true
@@ -617,7 +622,7 @@ overflowing its panel, all of which a compiler cannot see. Three rules keep it h
   own, enchanted, already-used tool, because drawing a plain item is how the durability
   readout and the owned badge came to be stacked on top of each other unnoticed.
 
-## New in 1.1.0
+## New in 1.2.0
 
 ### The auction house
 
@@ -638,7 +643,7 @@ end. Expired mail is deleted rather than kept as a greyed-out entry.
 
 ### Titles, check-in, teleport, PvP and the bank
 
-What else arrived in 1.1.0, in one place:
+What else arrived in 1.2.0, in one place:
 
 | Feature | Where | In short |
 |---|---|---|

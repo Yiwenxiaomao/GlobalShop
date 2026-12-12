@@ -41,6 +41,12 @@ NESTED_OK = {
     "deny",
     "cancel",
     "random",
+    # The homes are root commands — /sethome and /home, not /globalshop home. This checker assumes
+    # everything in the command package hangs off /globalshop, so their literals look undocumented
+    # however well the guide describes them. They are listed here with that reason rather than by
+    # changing what the guide says, because the guide is right and the assumption is what is wrong.
+    "home",
+    "sethome",
 }
 
 

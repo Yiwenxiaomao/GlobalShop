@@ -47,6 +47,7 @@ public final class ShopEvents {
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
         MoneyCommand.register(event.getDispatcher());
+        com.example.globalshop.core.command.HomeCommand.register(event.getDispatcher());
         // The build context is Forge's registry view; the item argument type needs it to
         // resolve what an operator types, so it has to reach the server shop's subtree too.
         ShopCommand.register(event.getDispatcher(), event.getBuildContext());
@@ -118,8 +119,29 @@ public final class ShopEvents {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) {
             return;
         }
+        // Before the counter: the rest of this handler runs once every five minutes, and a home
+        // countdown is five seconds long. Behind that gate it would never finish.
+        MinecraftServer current = net.minecraftforge.server.ServerLifecycleHooks
+                .getCurrentServer();
+        if (current != null) {
+            com.example.globalshop.feature.home.HomeServices.get(current).tick();
+        }
+
         if (++renewTickCounter < RENEW_CHECK_TICKS) {
             return;
+        }
+        // Orders that nobody took are taken down and their rewards returned. On this sweep rather than
+        // one of its own: five minutes of granularity on a day-long limit is nothing, and one timer is
+        // easier to reason about than two.
+        net.minecraft.server.MinecraftServer ticking = net.minecraftforge.server
+                .ServerLifecycleHooks.getCurrentServer();
+        if (ticking != null) {
+            int expired = com.example.globalshop.feature.order.OrderServices.get(ticking)
+                    .expireDue(System.currentTimeMillis());
+            if (expired > 0) {
+                com.example.globalshop.GlobalShop.LOGGER.info(
+                        "globalshop: {} order(s) expired and their rewards returned", expired);
+            }
         }
         renewTickCounter = 0;
         MinecraftServer server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
@@ -157,6 +179,16 @@ public final class ShopEvents {
             // And end any duel they were in, so the other side is not stuck in one with somebody
             // who is no longer there.
             com.example.globalshop.feature.pvp.PvpServices.get(server).forgetPlayer(player.getUUID());
+            // And hand back every order they had taken. An acceptance lasts as long as the acceptor
+            // is here; a player who has logged out has accepted nothing, and an order held forever by
+            // somebody who is not coming back is a frozen reward nobody can ever earn.
+            int released = com.example.globalshop.feature.order.OrderServices.get(server)
+                    .releaseAllHeldBy(player.getUUID());
+            if (released > 0) {
+                com.example.globalshop.GlobalShop.LOGGER.info(
+                        "globalshop: released {} order(s) held by {}", released,
+                        player.getGameProfile().getName());
+            }
         }
     }
 
@@ -194,6 +226,7 @@ public final class ShopEvents {
         com.example.globalshop.feature.teleport.TeleportServices.release(server);
         com.example.globalshop.feature.pvp.PvpServices.release(server);
         com.example.globalshop.feature.bank.BankServices.release(server);
+        com.example.globalshop.feature.home.HomeServices.release(server);
         EconomyServices.release(server);
     }
 

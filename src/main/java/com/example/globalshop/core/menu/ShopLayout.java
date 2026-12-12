@@ -47,13 +47,32 @@ public final class ShopLayout {
     public static final int TAB_MINE_X = 58;
     public static final int TAB_MINE_W = 68;
     public static final int TAB_SELL_X = 130;
-    public static final int TAB_SELL_W = 44;
-    public static final int PAGE_PREV_X = 186;
+    /**
+     * Narrowed from forty-four to twenty-six to make room for the grid's own page switch.
+     *
+     * <p>The label is two characters in either language, so it fits; forty-four was generous, and the
+     * header had no other give in it. What the narrowing buys is 156..186, which is exactly two
+     * fourteen-pixel arrows.
+     */
+    public static final int TAB_SELL_W = 26;
+    /**
+     * The grid's own page switch: listings on one side, buy orders on the other.
+     *
+     * <p>Wider than the listing pager beside it, and butted right up against it. At fourteen pixels and
+     * the same arrows the two pairs read as one row of four and the player could not tell which was
+     * which; the pair that changes what the whole grid means is now the pair that looks different.
+     */
+    public static final int MODE_PREV_X = 158;
+    public static final int MODE_NEXT_X = 180;
+    public static final int MODE_BTN_W = 22;
+    public static final int PAGE_PREV_X = 206;
     public static final int PAGE_BTN_W = 14;
-    public static final int PAGE_TEXT_X = 204;
-    public static final int PAGE_NEXT_X = 246;
+    /** Room for "1/1", which needs twenty-four pixels and used to be given forty-two. */
+    public static final int PAGE_TEXT_X = 224;
+    public static final int PAGE_NEXT_X = 250;
     public static final int REFRESH_X = 268;
-    public static final int REFRESH_W = 44;
+    /** Narrowed from forty-four: the label is two characters in either language. */
+    public static final int REFRESH_W = 38;
 
     public static final int SEPARATOR_Y = 42;
 

@@ -320,6 +320,37 @@ public final class Config {
     }
 
     /**
+     * How many homes a player may have.
+     *
+     * <p>Six, which is what was asked for, and a setting because it is a preference rather than a
+     * rule. A home is set with {@code /sethome} and travelled to with {@code /home} or the first
+     * place on page two.
+     */
+    public static int homeMaxCount() {
+        return COMMON == null ? 6 : COMMON.homeMaxCount.get();
+    }
+
+    /**
+     * How long a home teleport takes, in seconds.
+     *
+     * <p>Moving more than half a block during it cancels the teleport. Zero is allowed and means the
+     * teleport happens on the next tick, which is what a server that trusts its players would set.
+     */
+    public static int homeTeleportSeconds() {
+        return COMMON == null ? 5 : COMMON.homeTeleportSeconds.get();
+    }
+
+    /**
+     * How long a buy order is offered, in hours.
+     *
+     * <p>An order that nobody takes is a reward frozen out of somebody's wallet, so it does not stay on
+     * the board for good. Zero means it never runs out, which is the behaviour this replaced.
+     */
+    public static int orderExpiryHours() {
+        return COMMON == null ? 24 : COMMON.orderExpiryHours.get();
+    }
+
+    /**
      * The most a player may owe at once.
      *
      * <p>A fixed ceiling rather than a multiple of their balance: a limit that grows with what you
@@ -516,6 +547,9 @@ public final class Config {
         public final ForgeConfigSpec.LongValue bankDepositInterestBasisPoints;
         public final ForgeConfigSpec.LongValue bankLoanInterestBasisPoints;
         public final ForgeConfigSpec.LongValue bankLoanLimit;
+        public final ForgeConfigSpec.IntValue homeMaxCount;
+        public final ForgeConfigSpec.IntValue homeTeleportSeconds;
+        public final ForgeConfigSpec.IntValue orderExpiryHours;
         public final ForgeConfigSpec.IntValue teleportRequestSeconds;
         public final ForgeConfigSpec.LongValue maxUnitPrice;
         public final ForgeConfigSpec.IntValue maxStock;
@@ -735,6 +769,24 @@ public final class Config {
                             "and then the wallet is emptied into it, so a debt that cannot be paid",
                             "keeps charging until it is cleared by earning something.")
                     .defineInRange("bankLoanLimit", 500_000L, 0L, Long.MAX_VALUE);
+
+            homeMaxCount = builder
+                    .comment("How many homes a player may have. Set one with /sethome and travel to",
+                            "it with /home or the first place on page two. Setting a home with a",
+                            "name that already exists moves it rather than making a second one.")
+                    .defineInRange("homeMaxCount", 6, 1, 32);
+
+            homeTeleportSeconds = builder
+                    .comment("How long a home teleport takes, in seconds. Moving more than half a",
+                            "block during it cancels the teleport, so a player cannot be dragged",
+                            "away mid-fight. Zero means it happens on the next tick.")
+                    .defineInRange("homeTeleportSeconds", 5, 0, 60);
+
+            orderExpiryHours = builder
+                    .comment("How long a buy order is offered, in hours, before it is taken down and",
+                            "the frozen reward returned to whoever posted it. An order somebody has",
+                            "taken is left alone. Zero means orders never run out.")
+                    .defineInRange("orderExpiryHours", 24, 0, 24 * 30);
 
             teleportRequestSeconds = builder
                     .comment("How long a request to teleport to a named player stays open. The",
